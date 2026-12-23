@@ -12,8 +12,9 @@ import (
 // Canonical JSON: reproducing JavaScript's JSON.stringify byte for byte.
 //
 // Activeledger signs the exact bytes of JSON.stringify($tx) encoded UTF-8 --
-// no hash prefix, no length prefix, no domain separator, and no canonical key
-// ordering. A signature over bytes differing by one escape is invalid, and
+// no hash prefix, no length prefix, no domain separator, and no key sorting
+// beyond JavaScript's own: keys that are array indices ("0" to "4294967294")
+// come first in ascending numeric order, then the rest in insertion order. A signature over bytes differing by one escape is invalid, and
 // the ledger reports it as 1220 "Signature Incorrect", which says nothing
 // about serialisation.
 //
@@ -37,7 +38,9 @@ import (
 // string, bool, nil, or a numeric type.
 type Value interface{}
 
-// Object is a JSON object that preserves insertion order.
+// Object is a JSON object that preserves insertion order. It is written the
+// way JavaScript writes an object: array-index keys first in ascending
+// numeric order, then the other keys in the order they were first Set.
 type Object struct {
 	keys   []string
 	values map[string]Value
@@ -106,7 +109,7 @@ func writeValue(sb *strings.Builder, value Value) error {
 		sb.WriteString("null")
 	case *Object:
 		sb.WriteByte('{')
-		for i, key := range v.keys {
+		for i, key := range jsKeyOrder(v.keys) {
 			if i > 0 {
 				sb.WriteByte(',')
 			}
@@ -156,6 +159,48 @@ func writeValue(sb *strings.Builder, value Value) error {
 		return fmt.Errorf("canonical json: unsupported type %T (build an *Object explicitly)", value)
 	}
 	return nil
+}
+
+// jsKeyOrder returns keys in the order JSON.stringify writes them: keys that
+// are array indices first, in ascending numeric order, then every other key in
+// insertion order (ECMA-262 OrdinaryOwnPropertyKeys). The ledger
+// re-stringifies the $tx it parsed, so {"b":1,"2":2} has to be signed as
+// {"2":2,"b":1} or it is refused as 1220.
+func jsKeyOrder(keys []string) []string {
+	var indices, others []string
+	for _, key := range keys {
+		if _, ok := arrayIndex(key); ok {
+			indices = append(indices, key)
+		} else {
+			others = append(others, key)
+		}
+	}
+	if len(indices) == 0 {
+		return keys
+	}
+	sort.SliceStable(indices, func(i, j int) bool {
+		a, _ := arrayIndex(indices[i])
+		b, _ := arrayIndex(indices[j])
+		return a < b
+	})
+	return append(indices, others...)
+}
+
+// arrayIndex reports whether key is an array index in JavaScript's sense:
+// canonical decimal digits (no sign, no leading zero) of at most 2^32 - 2.
+func arrayIndex(key string) (uint64, bool) {
+	if key == "" || len(key) > 10 || (len(key) > 1 && key[0] == '0') {
+		return 0, false
+	}
+	var n uint64
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+		n = n*10 + uint64(c-'0')
+	}
+	return n, n <= 4294967294
 }
 
 // writeFloat prints numbers the way JavaScript does.
