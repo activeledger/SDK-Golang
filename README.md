@@ -238,7 +238,7 @@ response.Responses()    // returnToRemote values
 
 `.Entry("update")` sets `$entry` for contracts with multiple entry points.
 
-`.Expire(t)` sets `$tx.$expire`: nodes refuse the transaction after that time, and sending the same signed transaction again is refused with `Transaction Exists` rather than run twice. Set it on anything you might retry. `.Leader(true)` sets `$tx.$leader` to ask for leader mode, and `.Territoriality(nodeID)` sets `$territoriality` on the envelope (not signed; a node refuses it together with `$leader`).
+**Next release** (not in v2.5.0): `.Expire(t)` sets `$tx.$expire`: nodes refuse the transaction after that time, and sending the same signed transaction again is refused with `Transaction Exists` rather than run twice. Set it on anything you might retry. `.Leader(true)` sets `$tx.$leader` to ask for leader mode, and `.Territoriality(nodeID)` sets `$territoriality` on the envelope (not signed; the node refuses it together with `$leader`, so `Build()` returns an error for the pair).
 
 ```go
 tx, err := activeledger.NewBuilder().
@@ -327,7 +327,7 @@ Signatures cover the exact bytes of `JSON.stringify($tx)` encoded UTF-8 — no h
 | HTML-escapes `<`, `>`, `&` into `<` etc. | yes, `SetEscapeHTML(false)` |
 | **sorts map keys** | **no** — a Go `map` has no insertion order to preserve |
 
-Measured: `map[string]int{"zebra":1,"alpha":2,"middle":3}` marshals as `{"alpha":2,"middle":3,"zebra":1}`. The ledger does not canonicalise key order, so the signer must reproduce the order the caller wrote.
+Measured: `map[string]int{"zebra":1,"alpha":2,"middle":3}` marshals as `{"alpha":2,"middle":3,"zebra":1}`. The ledger re-stringifies the signed object; JavaScript order applies: integer-like keys first ascending, then insertion order.
 
 An `Object` is written the way JavaScript writes an object, not in pure insertion order: keys that are array indices (`"0"`, `"2"`, `"10"`, up to `"4294967294"`) come first in ascending numeric order, then every other key in the order it was first `Set`, at every level of nesting. `NewObject().Set("b", 1).Set("2", 2)` is signed as `{"2":2,"b":1}`, because that is what the ledger re-stringifies. `Keys()` still returns insertion order. The serialiser accepts only `*Object` for objects (a Go `map` is refused), so there is no map case to define. The key-order vectors in `testdata/key-order-vectors.json` are generated with node's own `JSON.stringify`.
 

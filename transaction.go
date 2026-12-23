@@ -170,8 +170,8 @@ func (b *Builder) Expire(t time.Time) *Builder {
 func (b *Builder) Leader(v bool) *Builder { b.leader = v; return b }
 
 // Territoriality sets $territoriality on the envelope: the node that writes
-// first. It is outside $tx, so it is not signed. A node refuses a transaction
-// that has both this and $tx.$leader.
+// first. It is outside $tx, so it is not signed. The node refuses a transaction
+// that has both this and $tx.$leader, so Build returns an error for the pair.
 func (b *Builder) Territoriality(node string) *Builder { b.territoriality = node; return b }
 
 // Build signs and returns the transaction.
@@ -202,6 +202,9 @@ func (b *Builder) Build() (*Transaction, error) {
 	}
 	if b.leader {
 		body.Set("$leader", true)
+	}
+	if b.leader && b.territoriality != "" {
+		return nil, fmt.Errorf("$tx.$leader cannot be combined with $territoriality: the node refuses the pair")
 	}
 
 	message, err := CanonicalBytes(body)

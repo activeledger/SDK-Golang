@@ -65,3 +65,17 @@ func TestTerritorialityIsOnTheEnvelopeAndNotSigned(t *testing.T) {
 		t.Error("$territoriality present without being set")
 	}
 }
+
+func TestLeaderWithTerritorialityIsRefusedAtBuild(t *testing.T) {
+	if _, err := expireBuilder(newStub()).Leader(true).Territoriality("node-1").Build(); err == nil ||
+		!strings.Contains(err.Error(), "territoriality") {
+		t.Errorf("want a territoriality error, got %v", err)
+	}
+	// The node tests truthiness, so an empty node id is not "set".
+	if _, err := expireBuilder(newStub()).Leader(true).Territoriality("").Build(); err != nil {
+		t.Errorf("empty territoriality: %v", err)
+	}
+	if _, err := expireBuilder(newStub()).Leader(false).Territoriality("node-1").Build(); err != nil {
+		t.Errorf("territoriality alone: %v", err)
+	}
+}

@@ -24,9 +24,9 @@ import (
 //     That one is fixable with Encoder.SetEscapeHTML(false).
 //   - It SORTS map keys, and that is not fixable. Measured:
 //     map[string]int{"zebra":1,"alpha":2,"middle":3} marshals as
-//     {"alpha":2,"middle":3,"zebra":1}. The ledger does not canonicalise key
-//     order, so a signer must reproduce the order the caller wrote -- and a
-//     Go map has no insertion order to reproduce.
+//     {"alpha":2,"middle":3,"zebra":1}. The ledger re-stringifies the signed
+//     object; JavaScript order applies: integer-like keys first ascending,
+//     then insertion order -- and a Go map has no insertion order to keep.
 //
 // Hence Object below: a slice of key/value pairs that remembers its order.
 //
