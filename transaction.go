@@ -3,6 +3,7 @@ package activeledger
 import (
 	"encoding/base64"
 	"fmt"
+	"time"
 )
 
 // Transaction is a signed transaction, ready to submit.
@@ -14,6 +15,9 @@ type Transaction struct {
 	Body     *Object
 	Sigs     map[string]string
 	SelfSign bool
+	// Territoriality, when set, is sent as $territoriality on the envelope:
+	// the node that writes first. It is outside $tx, so it is not signed.
+	Territoriality string
 
 	sigOrder []string
 }
@@ -23,6 +27,9 @@ func (t *Transaction) Envelope() *Object {
 	out := NewObject().Set("$tx", t.Body)
 	if t.SelfSign {
 		out.Set("$selfsign", true)
+	}
+	if t.Territoriality != "" {
+		out.Set("$territoriality", t.Territoriality)
 	}
 	sigs := NewObject()
 	for _, label := range t.sigOrder {
@@ -78,17 +85,21 @@ func OnboardTransaction(signer Signer, label string) (*Transaction, error) {
 
 // Builder builds an ordinary transaction.
 //
-// Insertion order is preserved throughout, because the ledger does not
-// canonicalise key order and the signature covers the order actually written.
+// The signature covers JSON.stringify($tx), so keys are written in
+// JavaScript's order: array-index keys first, then insertion order. See
+// CanonicalJSON.
 type Builder struct {
-	namespace string
-	contract  string
-	entry     string
-	inputs    *Object
-	outputs   *Object
-	readonly  *Object
-	signers   map[string]Signer
-	signOrder []string
+	namespace      string
+	contract       string
+	entry          string
+	inputs         *Object
+	outputs        *Object
+	readonly       *Object
+	signers        map[string]Signer
+	signOrder      []string
+	expire         string
+	leader         bool
+	territoriality string
 }
 
 // NewBuilder starts a transaction.
@@ -129,14 +140,39 @@ func (b *Builder) Output(streamID string, payload *Object) *Builder {
 
 // ReadOnly adds a stream to $r.
 //
-// This is how state is read from Activeledger. There is no separate read API:
-// a node's storage service listens only on its own host, so reading is a
-// transaction like anything else. The contract receives the named streams and
-// hands values back with returnToRemote, which arrive in Response.Responses.
+// The contract receives the named streams and can hand values back with
+// returnToRemote, which arrive in Response.Responses. To read a stream
+// without a transaction, a node also serves POST /a/stream (documents by id)
+// and GET /a/status.
 func (b *Builder) ReadOnly(label, streamID string) *Builder {
 	b.readonly.Set(label, streamID)
 	return b
 }
+
+// Expire sets $tx.$expire: nodes refuse the transaction after t.
+//
+// Set it on anything you might retry. With $expire set, sending the same
+// signed transaction again is refused with "Transaction Exists" instead of
+// running it twice. t is written as an ISO 8601 UTC string with
+// milliseconds, as JavaScript's toISOString writes it. The zero time clears
+// it.
+func (b *Builder) Expire(t time.Time) *Builder {
+	if t.IsZero() {
+		b.expire = ""
+	} else {
+		b.expire = t.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	return b
+}
+
+// Leader sets $tx.$leader to ask for leader mode. It is part of what is
+// signed.
+func (b *Builder) Leader(v bool) *Builder { b.leader = v; return b }
+
+// Territoriality sets $territoriality on the envelope: the node that writes
+// first. It is outside $tx, so it is not signed. A node refuses a transaction
+// that has both this and $tx.$leader.
+func (b *Builder) Territoriality(node string) *Builder { b.territoriality = node; return b }
 
 // Build signs and returns the transaction.
 func (b *Builder) Build() (*Transaction, error) {
@@ -161,6 +197,12 @@ func (b *Builder) Build() (*Transaction, error) {
 	if b.readonly.Len() > 0 {
 		body.Set("$r", b.readonly)
 	}
+	if b.expire != "" {
+		body.Set("$expire", b.expire)
+	}
+	if b.leader {
+		body.Set("$leader", true)
+	}
 
 	message, err := CanonicalBytes(body)
 	if err != nil {
@@ -174,5 +216,5 @@ func (b *Builder) Build() (*Transaction, error) {
 		}
 		sigs[label] = base64.StdEncoding.EncodeToString(signature)
 	}
-	return &Transaction{Body: body, Sigs: sigs, sigOrder: b.signOrder}, nil
+	return &Transaction{Body: body, Sigs: sigs, Territoriality: b.territoriality, sigOrder: b.signOrder}, nil
 }
