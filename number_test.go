@@ -107,7 +107,7 @@ func TestThePlainExponentBoundaries(t *testing.T) {
 }
 
 // JavaScript has no integer type, so the ledger would store another value.
-func TestIntegersADoubleCannotHoldAreRefused(t *testing.T) {
+func TestIntegersJavaScriptWouldChangeAreRefused(t *testing.T) {
 	for _, v := range []activeledger.Value{
 		1<<53 + 1, -(1<<53 + 1), int64(1<<53 + 1), math.MaxInt64, int64(math.MaxInt64), int64(math.MinInt64 + 1),
 	} {
@@ -119,7 +119,7 @@ func TestIntegersADoubleCannotHoldAreRefused(t *testing.T) {
 	}
 }
 
-func TestIntegersADoubleHoldsExactlyAreAccepted(t *testing.T) {
+func TestIntegersJavaScriptKeepsAreAccepted(t *testing.T) {
 	for _, c := range []struct {
 		in   activeledger.Value
 		want string
@@ -127,6 +127,10 @@ func TestIntegersADoubleHoldsExactlyAreAccepted(t *testing.T) {
 		{1<<53 - 1, "9007199254740991"}, {-(1 << 53), "-9007199254740992"},
 		{int64(1<<53 + 2), "9007199254740994"}, {1 << 60, "1152921504606847000"},
 		{int64(math.MinInt64), "-9223372036854776000"},
+		// Not exact as a double, but JavaScript prints the same digits.
+		{1152921504606847000, "1152921504606847000"},
+		{int64(1234567890123456800), "1234567890123456800"},
+		{-1234567890123456800, "-1234567890123456800"},
 	} {
 		got, err := activeledger.CanonicalJSON(c.in)
 		if err != nil || string(got) != c.want {

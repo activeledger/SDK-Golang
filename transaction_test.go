@@ -291,7 +291,7 @@ func TestReusingAnInputLabelKeepsOneSignature(t *testing.T) {
 }
 
 func TestBuildRefusesAStreamThatIsNotAString(t *testing.T) {
-	for _, stream := range []Value{nil, 7, []Value{"x"}, NewObject()} {
+	for _, stream := range []Value{7, []Value{"x"}, NewObject()} {
 		payload := NewObject().Set("$stream", stream)
 		builder := func() *Builder { return NewBuilder().Namespace("n").Contract("c") }
 
@@ -305,9 +305,11 @@ func TestBuildRefusesAStreamThatIsNotAString(t *testing.T) {
 		}
 	}
 
-	payload := NewObject().Set("$stream", "id")
-	if _, err := NewBuilder().Namespace("n").Contract("c").
-		Input("a", newStub(), payload).Output("b", payload).Build(); err != nil {
-		t.Errorf("a string $stream was refused: %v", err)
+	for _, stream := range []Value{"id", nil} {
+		payload := NewObject().Set("$stream", stream)
+		if _, err := NewBuilder().Namespace("n").Contract("c").
+			Input("a", newStub(), payload).Output("b", payload).Build(); err != nil {
+			t.Errorf("$stream %v was refused: %v", stream, err)
+		}
 	}
 }

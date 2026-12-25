@@ -191,10 +191,10 @@ func (b *Builder) Build() (*Transaction, error) {
 	}{{"$i", b.inputs}, {"$o", b.outputs}} {
 		for _, label := range section.streams.keys {
 			payload, _ := section.streams.values[label].(*Object)
-			if stream, ok := payload.values["$stream"]; ok {
-				if _, ok := stream.(string); !ok {
-					return nil, fmt.Errorf("$stream in %s[%q] must be a string", section.name, label)
-				}
+			switch payload.values["$stream"].(type) {
+			case nil, string:
+			default:
+				return nil, fmt.Errorf("$stream in %s[%q] must be a string", section.name, label)
 			}
 		}
 	}
