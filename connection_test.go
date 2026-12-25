@@ -397,8 +397,41 @@ func TestASubmissionDoesNotFollowARedirect(t *testing.T) {
 	}
 }
 
+func TestARedirectIsNotFollowedWhateverTheSuppliedClientSays(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+			return
+		}
+		io.WriteString(w, committedReply)
+	}))
+	defer server.Close()
+
+	asked := false
+	client := NewClient(server.URL)
+	client.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error {
+		asked = true
+		return nil
+	}
+	r, err := client.SubmitRaw(context.Background(), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalStrings(r.Errors(), []string{"HTTP status 307", "response body is not a JSON object"}) ||
+		!equalStrings(paths, []string{"/"}) || asked {
+		t.Errorf("got errors %v, paths %v, asked %v", r.Errors(), paths, asked)
+	}
+
+	// The supplied client may be shared, so its own setting stays as it was.
+	if _ = client.HTTP.CheckRedirect(nil, nil); !asked {
+		t.Error("the supplied client's CheckRedirect was replaced")
+	}
+}
+
 func TestAReplyOverTheLimitIsAnError(t *testing.T) {
-	size := maxReplyBytes
+	size := 32 << 20
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		io.WriteString(w, strings.Repeat(" ", size-len(committedReply))+committedReply)
 	}))

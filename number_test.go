@@ -124,7 +124,7 @@ func TestIntegersJavaScriptKeepsAreAccepted(t *testing.T) {
 		in   activeledger.Value
 		want string
 	}{
-		{1<<53 - 1, "9007199254740991"}, {-(1 << 53), "-9007199254740992"},
+		{1<<53 - 1, "9007199254740991"}, {1 << 53, "9007199254740992"}, {-(1 << 53), "-9007199254740992"},
 		{int64(1<<53 + 2), "9007199254740994"}, {1 << 60, "1152921504606847000"},
 		{int64(math.MinInt64), "-9223372036854776000"},
 		// Not exact as a double, but JavaScript prints the same digits.
