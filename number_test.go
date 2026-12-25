@@ -138,3 +138,26 @@ func TestIntegersJavaScriptKeepsAreAccepted(t *testing.T) {
 		}
 	}
 }
+
+// Expected text is JSON.stringify's, from node.
+func TestPowersOfTwoAndTiesMatchJavaScript(t *testing.T) {
+	for _, c := range []struct {
+		in   float64
+		want string
+	}{
+		{math.Ldexp(1, -24), "5.960464477539063e-8"},
+		{math.Ldexp(1, -25), "2.9802322387695312e-8"},
+		{math.Ldexp(1, -1017), "7.120236347223045e-307"},
+		{math.Ldexp(1, -1007), "7.291122019556398e-304"},
+		{math.Ldexp(1, -1074), "5e-324"},
+		{math.Ldexp(1, -1022), "2.2250738585072014e-308"},
+		{math.Ldexp(1, 1023), "8.98846567431158e+307"},
+		{math.Ldexp(1, -44), "5.684341886080802e-14"},
+		{562949953421312.25, "562949953421312.2"},
+		{1125899906842624.25, "1125899906842624.2"},
+	} {
+		if got := activeledger.JSNumber(c.in); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
+	}
+}
