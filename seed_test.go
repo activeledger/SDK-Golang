@@ -325,10 +325,10 @@ func TestAPhraseWithABadChecksumIsRejected(t *testing.T) {
 	}
 }
 
-func TestAWordOutsideTheWordlistIsNamed(t *testing.T) {
+func TestAWordOutsideTheWordlistIsReportedByPosition(t *testing.T) {
 	_, err := recovery.ToSeed(strings.Repeat("abandon ", 11)+"zzzz", "")
-	if err == nil || !strings.Contains(err.Error(), "zzzz") {
-		t.Fatalf("expected the word to be named, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "word 12 is not in") || strings.Contains(err.Error(), "zzzz") {
+		t.Fatalf("expected only the position, got %v", err)
 	}
 }
 

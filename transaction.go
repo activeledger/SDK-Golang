@@ -185,6 +185,19 @@ func (b *Builder) Build() (*Transaction, error) {
 	if len(b.signers) == 0 {
 		return nil, fmt.Errorf("at least one input with a signing key is required")
 	}
+	for _, section := range []struct {
+		name    string
+		streams *Object
+	}{{"$i", b.inputs}, {"$o", b.outputs}} {
+		for _, label := range section.streams.keys {
+			payload, _ := section.streams.values[label].(*Object)
+			if stream, ok := payload.values["$stream"]; ok {
+				if _, ok := stream.(string); !ok {
+					return nil, fmt.Errorf("$stream in %s[%q] must be a string", section.name, label)
+				}
+			}
+		}
+	}
 
 	body := NewObject()
 	if b.entry != "" {

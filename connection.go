@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// maxReplyBytes is the largest reply body SubmitRaw reads.
+const maxReplyBytes = 32 << 20
+
 // Response is the ledger's reply to a submitted transaction.
 type Response struct {
 	Raw string
@@ -112,6 +115,10 @@ func (c *Client) Submit(ctx context.Context, tx *Transaction) (*Response, error)
 // For envelopes built elsewhere, and for testing rejection paths -- a
 // tampered body cannot be expressed through Submit, because the builder would
 // re-sign it into a valid transaction.
+//
+// Redirects are not followed, whatever c.HTTP.CheckRedirect says: a 3xx reply
+// is returned as it is, and Errors reports its status. A reply larger than
+// 32 MB is an error.
 func (c *Client) SubmitRaw(ctx context.Context, body string) (*Response, error) {
 	request, err := http.NewRequestWithContext(
 		ctx, http.MethodPost, c.BaseURL+"/", bytes.NewReader([]byte(body)))
@@ -120,15 +127,22 @@ func (c *Client) SubmitRaw(ctx context.Context, body string) (*Response, error) 
 	}
 	request.Header.Set("Content-Type", "application/json; charset=utf-8")
 
-	response, err := c.HTTP.Do(request)
+	client := *c.HTTP
+	client.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return nil, err
 	}
 	defer response.Body.Close()
 
-	raw, err := io.ReadAll(response.Body)
+	raw, err := io.ReadAll(io.LimitReader(response.Body, maxReplyBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(raw) > maxReplyBytes {
+		return nil, fmt.Errorf("the reply is larger than %d bytes", maxReplyBytes)
 	}
 	result := newResponse(string(raw))
 	result.status = response.StatusCode

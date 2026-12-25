@@ -3,6 +3,7 @@ package activeledger_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -105,16 +106,31 @@ func TestThePlainExponentBoundaries(t *testing.T) {
 	}
 }
 
-func TestIntegersTakeDoublePrecision(t *testing.T) {
-	// JavaScript has no integer type, so the ledger parses this into a double
-	// whatever is sent. Signing the unrounded value gives a signature it
-	// cannot verify.
-	obj := activeledger.NewObject().Set("n", 9007199254740993)
-	b, err := activeledger.CanonicalJSON(obj)
-	if err != nil {
-		t.Fatal(err)
+// JavaScript has no integer type, so the ledger would store another value.
+func TestIntegersADoubleCannotHoldAreRefused(t *testing.T) {
+	for _, v := range []activeledger.Value{
+		1<<53 + 1, -(1<<53 + 1), int64(1<<53 + 1), math.MaxInt64, int64(math.MaxInt64), int64(math.MinInt64 + 1),
+	} {
+		doc := activeledger.NewObject().Set("a", []activeledger.Value{activeledger.NewObject().Set("n", v)})
+		_, err := activeledger.CanonicalJSON(doc)
+		if err == nil || !strings.Contains(err.Error(), "cannot be represented exactly") {
+			t.Errorf("%T %v: got error %v", v, v, err)
+		}
 	}
-	if !strings.Contains(string(b), "9007199254740992") {
-		t.Errorf("got %s, want the double-rounded value", b)
+}
+
+func TestIntegersADoubleHoldsExactlyAreAccepted(t *testing.T) {
+	for _, c := range []struct {
+		in   activeledger.Value
+		want string
+	}{
+		{1<<53 - 1, "9007199254740991"}, {-(1 << 53), "-9007199254740992"},
+		{int64(1<<53 + 2), "9007199254740994"}, {1 << 60, "1152921504606847000"},
+		{int64(math.MinInt64), "-9223372036854776000"},
+	} {
+		got, err := activeledger.CanonicalJSON(c.in)
+		if err != nil || string(got) != c.want {
+			t.Errorf("%v: got %q, %v, want %q", c.in, got, err, c.want)
+		}
 	}
 }

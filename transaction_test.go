@@ -14,7 +14,7 @@ type stubSigner struct {
 	signed  [][]byte
 }
 
-func (s *stubSigner) KeyType() KeyType     { return s.keyType }
+func (s *stubSigner) KeyType() KeyType  { return s.keyType }
 func (s *stubSigner) PublicKey() string { return s.public }
 func (s *stubSigner) Sign(message []byte) ([]byte, error) {
 	s.signed = append(s.signed, append([]byte(nil), message...))
@@ -287,5 +287,27 @@ func TestReusingAnInputLabelKeepsOneSignature(t *testing.T) {
 	body, _ := tx.SignedBytes()
 	if !strings.Contains(string(body), `"s":{"a":2}`) {
 		t.Fatalf("the later payload did not replace the earlier: %s", body)
+	}
+}
+
+func TestBuildRefusesAStreamThatIsNotAString(t *testing.T) {
+	for _, stream := range []Value{nil, 7, []Value{"x"}, NewObject()} {
+		payload := NewObject().Set("$stream", stream)
+		builder := func() *Builder { return NewBuilder().Namespace("n").Contract("c") }
+
+		_, err := builder().Input("a", newStub(), payload).Build()
+		if err == nil || err.Error() != `$stream in $i["a"] must be a string` {
+			t.Errorf("input %v: got error %v", stream, err)
+		}
+		_, err = builder().Input("a", newStub(), nil).Output("b", payload).Build()
+		if err == nil || err.Error() != `$stream in $o["b"] must be a string` {
+			t.Errorf("output %v: got error %v", stream, err)
+		}
+	}
+
+	payload := NewObject().Set("$stream", "id")
+	if _, err := NewBuilder().Namespace("n").Contract("c").
+		Input("a", newStub(), payload).Output("b", payload).Build(); err != nil {
+		t.Errorf("a string $stream was refused: %v", err)
 	}
 }

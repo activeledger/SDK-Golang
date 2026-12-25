@@ -109,7 +109,7 @@ func Validate(phrase string) (string, error) {
 	for position, word := range words {
 		index, ok := wordIndex[word]
 		if !ok {
-			return "", fmt.Errorf("word %d (%q) is not in the BIP-39 English wordlist", position+1, word)
+			return "", fmt.Errorf("word %d is not in the BIP-39 English wordlist", position+1)
 		}
 		for bit := 10; bit >= 0; bit-- {
 			if index&(1<<bit) != 0 {

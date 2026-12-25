@@ -374,3 +374,42 @@ func TestACancelledContextInterruptsASubmitAlreadyInFlight(t *testing.T) {
 		t.Fatal("cancelling the context did not interrupt the request")
 	}
 }
+
+func TestASubmissionDoesNotFollowARedirect(t *testing.T) {
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		var paths []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			if r.URL.Path == "/" {
+				http.Redirect(w, r, "/elsewhere", status)
+				return
+			}
+			io.WriteString(w, committedReply)
+		}))
+		r, err := NewClient(server.URL).SubmitRaw(context.Background(), "{}")
+		server.Close()
+		if err != nil {
+			t.Fatalf("%d: %v", status, err)
+		}
+		if r.Committed() || r.status != status || !equalStrings(paths, []string{"/"}) {
+			t.Errorf("%d: got status %d, errors %v, paths %v", status, r.status, r.Errors(), paths)
+		}
+	}
+}
+
+func TestAReplyOverTheLimitIsAnError(t *testing.T) {
+	size := maxReplyBytes
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, strings.Repeat(" ", size-len(committedReply))+committedReply)
+	}))
+	defer server.Close()
+
+	if r, err := NewClient(server.URL).SubmitRaw(context.Background(), "{}"); err != nil || !r.Committed() {
+		t.Fatalf("a reply at the limit was refused: %v", err)
+	}
+	size++
+	if _, err := NewClient(server.URL).SubmitRaw(context.Background(), "{}"); err == nil ||
+		!strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("got error %v", err)
+	}
+}
