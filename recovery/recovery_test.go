@@ -90,8 +90,8 @@ func TestASwappedWordFailsTheChecksum(t *testing.T) {
 func TestAnUnknownWordIsReportedWithItsPosition(t *testing.T) {
 	phrase := strings.Repeat("abandon ", 4) + "notaword " + strings.Repeat("abandon ", 6) + "about"
 	_, err := recovery.Validate(phrase)
-	if err == nil || !strings.Contains(err.Error(), "word 5") || !strings.Contains(err.Error(), "notaword") {
-		t.Fatalf("expected word 5 to be named, got %v", err)
+	if err == nil || !strings.Contains(err.Error(), "word 5") || strings.Contains(err.Error(), "notaword") {
+		t.Fatalf("expected only the position, word 5, got %v", err)
 	}
 }
 

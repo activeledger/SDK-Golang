@@ -374,3 +374,75 @@ func TestACancelledContextInterruptsASubmitAlreadyInFlight(t *testing.T) {
 		t.Fatal("cancelling the context did not interrupt the request")
 	}
 }
+
+func TestASubmissionDoesNotFollowARedirect(t *testing.T) {
+	for _, status := range []int{301, 302, 303, 307, 308} {
+		var paths []string
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			paths = append(paths, r.URL.Path)
+			if r.URL.Path == "/" {
+				http.Redirect(w, r, "/elsewhere", status)
+				return
+			}
+			io.WriteString(w, committedReply)
+		}))
+		r, err := NewClient(server.URL).SubmitRaw(context.Background(), "{}")
+		server.Close()
+		if err != nil {
+			t.Fatalf("%d: %v", status, err)
+		}
+		if r.Committed() || r.status != status || !equalStrings(paths, []string{"/"}) {
+			t.Errorf("%d: got status %d, errors %v, paths %v", status, r.status, r.Errors(), paths)
+		}
+	}
+}
+
+func TestARedirectIsNotFollowedWhateverTheSuppliedClientSays(t *testing.T) {
+	var paths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.Path)
+		if r.URL.Path == "/" {
+			http.Redirect(w, r, "/elsewhere", http.StatusTemporaryRedirect)
+			return
+		}
+		io.WriteString(w, committedReply)
+	}))
+	defer server.Close()
+
+	asked := false
+	client := NewClient(server.URL)
+	client.HTTP.CheckRedirect = func(*http.Request, []*http.Request) error {
+		asked = true
+		return nil
+	}
+	r, err := client.SubmitRaw(context.Background(), "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !equalStrings(r.Errors(), []string{"HTTP status 307", "response body is not a JSON object"}) ||
+		!equalStrings(paths, []string{"/"}) || asked {
+		t.Errorf("got errors %v, paths %v, asked %v", r.Errors(), paths, asked)
+	}
+
+	// The supplied client may be shared, so its own setting stays as it was.
+	if _ = client.HTTP.CheckRedirect(nil, nil); !asked {
+		t.Error("the supplied client's CheckRedirect was replaced")
+	}
+}
+
+func TestAReplyOverTheLimitIsAnError(t *testing.T) {
+	size := 32 << 20
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, strings.Repeat(" ", size-len(committedReply))+committedReply)
+	}))
+	defer server.Close()
+
+	if r, err := NewClient(server.URL).SubmitRaw(context.Background(), "{}"); err != nil || !r.Committed() {
+		t.Fatalf("a reply at the limit was refused: %v", err)
+	}
+	size++
+	if _, err := NewClient(server.URL).SubmitRaw(context.Background(), "{}"); err == nil ||
+		!strings.Contains(err.Error(), "larger than") {
+		t.Fatalf("got error %v", err)
+	}
+}

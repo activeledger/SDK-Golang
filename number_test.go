@@ -3,6 +3,7 @@ package activeledger_test
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"strings"
 	"testing"
@@ -105,16 +106,58 @@ func TestThePlainExponentBoundaries(t *testing.T) {
 	}
 }
 
-func TestIntegersTakeDoublePrecision(t *testing.T) {
-	// JavaScript has no integer type, so the ledger parses this into a double
-	// whatever is sent. Signing the unrounded value gives a signature it
-	// cannot verify.
-	obj := activeledger.NewObject().Set("n", 9007199254740993)
-	b, err := activeledger.CanonicalJSON(obj)
-	if err != nil {
-		t.Fatal(err)
+// JavaScript has no integer type, so the ledger would store another value.
+func TestIntegersJavaScriptWouldChangeAreRefused(t *testing.T) {
+	for _, v := range []activeledger.Value{
+		1<<53 + 1, -(1<<53 + 1), int64(1<<53 + 1), math.MaxInt64, int64(math.MaxInt64), int64(math.MinInt64 + 1),
+	} {
+		doc := activeledger.NewObject().Set("a", []activeledger.Value{activeledger.NewObject().Set("n", v)})
+		_, err := activeledger.CanonicalJSON(doc)
+		if err == nil || !strings.Contains(err.Error(), "cannot be represented exactly") {
+			t.Errorf("%T %v: got error %v", v, v, err)
+		}
 	}
-	if !strings.Contains(string(b), "9007199254740992") {
-		t.Errorf("got %s, want the double-rounded value", b)
+}
+
+func TestIntegersJavaScriptKeepsAreAccepted(t *testing.T) {
+	for _, c := range []struct {
+		in   activeledger.Value
+		want string
+	}{
+		{1<<53 - 1, "9007199254740991"}, {1 << 53, "9007199254740992"}, {-(1 << 53), "-9007199254740992"},
+		{int64(1<<53 + 2), "9007199254740994"}, {1 << 60, "1152921504606847000"},
+		{int64(math.MinInt64), "-9223372036854776000"},
+		// Not exact as a double, but JavaScript prints the same digits.
+		{1152921504606847000, "1152921504606847000"},
+		{int64(1234567890123456800), "1234567890123456800"},
+		{-1234567890123456800, "-1234567890123456800"},
+	} {
+		got, err := activeledger.CanonicalJSON(c.in)
+		if err != nil || string(got) != c.want {
+			t.Errorf("%v: got %q, %v, want %q", c.in, got, err, c.want)
+		}
+	}
+}
+
+// Expected text is JSON.stringify's, from node.
+func TestPowersOfTwoAndTiesMatchJavaScript(t *testing.T) {
+	for _, c := range []struct {
+		in   float64
+		want string
+	}{
+		{math.Ldexp(1, -24), "5.960464477539063e-8"},
+		{math.Ldexp(1, -25), "2.9802322387695312e-8"},
+		{math.Ldexp(1, -1017), "7.120236347223045e-307"},
+		{math.Ldexp(1, -1007), "7.291122019556398e-304"},
+		{math.Ldexp(1, -1074), "5e-324"},
+		{math.Ldexp(1, -1022), "2.2250738585072014e-308"},
+		{math.Ldexp(1, 1023), "8.98846567431158e+307"},
+		{math.Ldexp(1, -44), "5.684341886080802e-14"},
+		{562949953421312.25, "562949953421312.2"},
+		{1125899906842624.25, "1125899906842624.2"},
+	} {
+		if got := activeledger.JSNumber(c.in); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
 	}
 }

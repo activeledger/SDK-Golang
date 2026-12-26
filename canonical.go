@@ -140,13 +140,9 @@ func writeValue(sb *strings.Builder, value Value) error {
 			sb.WriteString("false")
 		}
 	case int:
-		// Through the float path because JavaScript has no integer type. An
-		// int beyond 2**53 loses precision here exactly as it would in a
-		// browser: the ledger parses the JSON into a double either way, so
-		// signing the unrounded value gives a signature it cannot verify.
-		return writeFloat(sb, float64(v))
+		return writeInt(sb, int64(v))
 	case int64:
-		return writeFloat(sb, float64(v))
+		return writeInt(sb, v)
 	case float64:
 		return writeFloat(sb, v)
 	case float32:
@@ -201,6 +197,19 @@ func arrayIndex(key string) (uint64, bool) {
 		n = n*10 + uint64(c-'0')
 	}
 	return n, n <= 4294967294
+}
+
+// writeInt goes through the float path because JavaScript has no integer type.
+// The ledger parses the JSON into a double, so an integer must be one a double
+// holds exactly, or one JavaScript prints with the same digits.
+func writeInt(sb *strings.Builder, v int64) error {
+	f := float64(v)
+	// 2^63 does not fit an int64, so it is excluded before converting back.
+	exact := f < 1<<63 && int64(f) == v
+	if !exact && JSNumber(f) != strconv.FormatInt(v, 10) {
+		return fmt.Errorf("canonical json: %d cannot be represented exactly as a JavaScript number - the ledger would store a different value; send it as a string", v)
+	}
+	return writeFloat(sb, f)
 }
 
 // writeFloat prints numbers the way JavaScript does.
