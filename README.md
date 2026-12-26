@@ -242,7 +242,7 @@ A submission does not follow redirects, whatever `client.HTTP.CheckRedirect` say
 
 `.Entry("update")` sets `$entry` for contracts with multiple entry points.
 
-**Next release** (not in v2.5.0): `.Expire(t)` sets `$tx.$expire`: nodes refuse the transaction after that time, and sending the same signed transaction again is refused with `Transaction Exists` rather than run twice. Set it on anything you might retry. `.Leader(true)` sets `$tx.$leader` to ask for leader mode, and `.Territoriality(nodeID)` sets `$territoriality` on the envelope (not signed; the node refuses it together with `$leader`, so `Build()` returns an error for the pair).
+**From v2.5.1**: `.Expire(t)` sets `$tx.$expire`: nodes refuse the transaction after that time, and sending the same signed transaction again is refused with `Transaction Exists` rather than run twice. Set it on anything you might retry. `.Leader(true)` sets `$tx.$leader` to ask for leader mode, and `.Territoriality(nodeID)` sets `$territoriality` on the envelope (not signed; the node refuses it together with `$leader`, so `Build()` returns an error for the pair).
 
 ```go
 tx, err := activeledger.NewBuilder().
